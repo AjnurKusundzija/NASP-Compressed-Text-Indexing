@@ -1,92 +1,51 @@
-# FM-index study
+# Compressed Text Indexing: FM-index
 
-This project answers one focused question:
+A study of compressed full-text indexing. It answers one question:
 
-> For exact substring search, how do a naive scan, a suffix-array index, and an FM-index trade
+> For exact substring search, how do a plain suffix array and an FM-index trade
 > construction time, query time, and memory?
 
-The input is a byte string. Every method answers:
+Both indexes answer two queries over a text:
 
-- **count(pattern)**: how many occurrences exist, including overlaps;
-- **locate(pattern)**: the starting byte offsets of those occurrences.
+- **count(pattern)**: how many times the pattern occurs, overlaps included.
+- **locate(pattern)**: the starting offsets of those occurrences.
 
-There is no GUI, file-format support, document extraction, or persistence layer. Keeping the experiment
-to one problem makes the algorithms and their measurements easy to inspect.
+## Contents
 
-## Algorithms
+| File | Description |
+| --- | --- |
+| [`fm_index_clean.ipynb`](fm_index_clean.ipynb) | Clean notebook: FM-index implementation, correctness tests, and benchmarks. Start here. |
+| [`fm_index_explained.md`](fm_index_explained.md) | Walkthrough of the clean notebook, from the ground up. It has a worked BANANA example, an explanation of every function, a cheat sheet, and self-test questions. |
+| [`optimized_compressed_text_indexing.ipynb`](optimized_compressed_text_indexing.ipynb) | Earlier, larger notebook that includes the optimized implementation and its experiment output. |
 
-| Method | Implementation | Query idea | Main tradeoff |
-| --- | --- | --- | --- |
-| Naive scan | [`NaiveSearcher`](src/benchmark/NaiveSearcher.h) | Compare the pattern at every text offset | No index; linear query time |
-| Suffix array | [`SuffixArraySearcher`](src/benchmark/SuffixArraySearcher.h) | Binary-search sorted suffixes | Fast queries; stores one 32-bit position per suffix |
-| FM-index, checkpoint Occ | [`FMIndexBuilder`](src/core/FMIndexBuilder.h) + [`CheckpointRank`](src/core/RankSupport.h) | Backward search over the BWT | Compact rank structure; scans within checkpoints |
-| FM-index, wavelet tree | [`WaveletTree`](src/core/WaveletTree.h) | Backward search with logarithmic rank | Smaller rank representation; more rank work |
+## What the notebook covers
 
-The FM-index is built from a suffix array, Burrows-Wheeler transform, cumulative character counts,
-rank support, and a sampled suffix array. `docs/TECHNICAL.md` explains each step and its complexity.
+- Suffix array construction and the Burrows-Wheeler transform (BWT).
+- Rank support: a packed bit vector, a wavelet matrix over symbols, and checkpointed rank.
+- Backward search for `count` and `locate`, with a sampled suffix array to trade space for locate time.
+- A plain suffix array as the baseline.
+- Tests that check the indexes against a reference implementation.
+- Benchmarks on [Pizza&Chili](http://pizzachili.dcc.uchile.cl/) corpus texts, with graphs of index size, build time, and query latency.
+- Memory formulas and complexity analysis.
 
-## Windows build
+Performance-critical functions are compiled with Numba (`@njit`).
 
-Install Visual Studio 2022 or newer with **Desktop development with C++**, CMake, and GoogleTest.
-With vcpkg:
+## Running
 
-```powershell
-git clone https://github.com/microsoft/vcpkg C:\src\vcpkg
-C:\src\vcpkg\bootstrap-vcpkg.bat
-$env:VCPKG_ROOT = "C:\src\vcpkg"
-C:\src\vcpkg\vcpkg.exe install gtest:x64-windows
-```
+1. Install Python 3.10 or newer and Jupyter.
+2. Install the dependencies used by the notebooks (at least `numpy`, `numba`, and `matplotlib`):
 
-Configure, build, and test:
+   ```bash
+   pip install numpy numba matplotlib jupyter
+   ```
+3. Open the notebook and run the cells from top to bottom:
 
-```powershell
-cmake --preset windows
-cmake --build --preset windows-release
-ctest --preset windows-release
-```
+   ```bash
+   jupyter notebook fm_index_clean.ipynb
+   ```
 
-The preset uses Visual Studio, not Ninja, so the build does not depend on Ninja being on `PATH`.
-For Visual Studio 2022, replace `Visual Studio 18 2026` in [`CMakePresets.json`](CMakePresets.json)
-with `Visual Studio 17 2022`.
+The first run compiles the Numba functions and downloads the benchmark texts, so it is slower. Benchmark numbers depend on the machine. The correctness tests do not.
 
-## Run the benchmark
+## Background
 
-The default run generates a deterministic 10 MB server-log-like text, checks every algorithm against
-the naive reference, and writes `benchmark.csv`:
-
-```powershell
-.\build\Release\fmi_benchmark_cli.exe
-```
-
-For a quick exploratory run:
-
-```powershell
-.\build\Release\fmi_benchmark_cli.exe 1000000 quick.csv
-```
-
-The benchmark reports:
-
-1. index size and construction time;
-2. count latency for existing and missing patterns;
-3. locate latency;
-4. LF steps per located match;
-5. the memory/latency effect of Occ and suffix-array sampling.
-
-Benchmark numbers are machine-dependent. The correctness checks are not performance assumptions:
-the benchmark aborts if any indexed method disagrees with the naive reference.
-
-## Tests
-
-The GoogleTest suite covers suffix-array construction, BWT inversion, rank/select structures,
-FM-index count/locate behavior, binary data, empty and repetitive inputs, randomized agreement with
-the naive reference, and benchmark output. Run it with `ctest --preset windows-release`.
-
-## Layout
-
-```text
-src/core       Suffix array, BWT, rank, wavelet tree, sampled SA, FM-index
-src/benchmark  Naive and suffix-array baselines plus benchmark runner
-src/cli        Small benchmark executable
-tests          Correctness and benchmark tests
-docs           Algorithm notes and interpretation of measurements
-```
+An FM-index stores a text in compressed form and still supports fast pattern search. It does this by combining the BWT of the text with rank queries and backward search. A pattern of length *m* can be counted in O(*m*) rank queries, independent of the text length. The index is much smaller than a suffix array, which stores one integer per text position. See [`fm_index_explained.md`](fm_index_explained.md) for details.
